@@ -16,7 +16,7 @@ set "PY=py"
 
 echo [ERROR] Neither bundled runtime nor system Python found.
 echo Re-copy the whole laser-studio folder (it must contain runtime\),
-echo or install Python 3.11+ from https://www.python.org/downloads/
+echo or install Python 3.9+ from https://www.python.org/downloads/
 echo with the "Add python.exe to PATH" option ticked.
 pause
 exit /b 1
