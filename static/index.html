@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laser Studio</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- ─────────── верхняя панель ─────────── -->
+<header class="topbar">
+  <div class="brand">🔥 Laser Studio <span class="ver">MVP-1</span></div>
+  <button id="btn-open-dxf" class="btn" disabled title="Появится в MVP-2">Открыть DXF</button>
+  <button id="btn-project" class="btn" disabled>Проект</button>
+  <div class="flex1"></div>
+  <span id="top-status" class="pill pill-off">не подключено</span>
+  <button id="btn-settings" class="btn">⚙ Настройки</button>
+</header>
+
+<div class="main">
+
+  <!-- ─────────── левые инструменты ─────────── -->
+  <nav class="leftbar">
+    <button class="tool active" data-tool="select" title="Выбор (V)">➤</button>
+    <button class="tool" data-tool="pan" title="Панорама (H)">✋</button>
+    <button class="tool" data-tool="zoom" title="Масштаб (Z)">🔍</button>
+    <div class="sep"></div>
+    <button class="tool" id="btn-grid" title="Сетка">▦</button>
+    <button class="tool" id="btn-fit" title="Вписать в экран">⤢</button>
+    <div class="sep"></div>
+    <button class="tool" id="btn-ruler" title="Линейка (MVP-2)">📏</button>
+  </nav>
+
+  <!-- ─────────── холст ─────────── -->
+  <section class="stage">
+    <canvas id="canvas"></canvas>
+    <div class="canvas-hint" id="canvas-hint">Нет файла — импорт DXF появится в MVP-2. Подключите лазер внизу.</div>
+    <div class="coords-hud"><span id="hud-x">X —</span> <span id="hud-y">Y —</span></div>
+  </section>
+
+  <!-- ─────────── правая панель ─────────── -->
+  <aside class="rightbar">
+    <div class="tabs">
+      <button class="tab active" data-tab="contours">Контуры</button>
+      <button class="tab" data-tab="cut">Рез</button>
+      <button class="tab" data-tab="gcode">G-code</button>
+    </div>
+
+    <div class="tabpage" id="tab-contours">
+      <p class="muted">Импорт DXF и выбор контуров — MVP-2.</p>
+      <ul class="placeholder-list">
+        <li>открытие DXF</li>
+        <li>выделение контуров</li>
+        <li>свойства контура: скорость / мощность / проходы</li>
+      </ul>
+    </div>
+
+    <div class="tab-page hidden" id="tab-cut">
+      <p class="muted">Параметры реза для выбранных контуров — MVP-2.</p>
+      <label>Скорость, мм/мин <input type="number" id="cut-speed" value="300"></label>
+      <label>Мощность, % <input type="number" id="cut-power" value="80" min="0" max="100"></label>
+      <label>Проходы <input type="number" id="cut-passes" value="1" min="1" max="99"></label>
+    </div>
+
+    <div class="tab-page hidden" id="tab-gcode">
+      <div class="row gap">
+        <button class="btn small" id="btn-gcode-file">Открыть файл…</button>
+        <button class="btn small" id="btn-gcode-clear">Очистить</button>
+        <input type="file" id="gcode-file" accept=".nc,.gcode,.tap,.ngc,.txt" hidden>
+      </div>
+      <textarea id="gcode" spellcheck="false" placeholder="; вставьте G-code сюда или открите файл"></textarea>
+      <div id="gcode-bounds" class="bounds-box muted">Габарит не рассчитан</div>
+      <div class="row gap wrap">
+        <button class="btn" id="btn-bounds">Рассчитать</button>
+        <button class="btn" id="btn-frame">◻ Рамка</button>
+        <button class="btn primary" id="btn-cut">▶ Резать</button>
+      </div>
+      <div id="gcode-warnings" class="warn-box hidden"></div>
+    </div>
+
+    <!-- консоль платы -->
+    <div class="console">
+      <div class="console-head">Консоль <button class="link" id="btn-console-clear">очистить</button></div>
+      <div id="console-out" class="console-out"></div>
+    </div>
+  </aside>
+</div>
+
+<!-- ─────────── нижняя панель станка ─────────── -->
+<footer class="machinebar">
+  <div class="conn">
+    <select id="port-select"><option value="">— COM-порт —</option></select>
+    <button class="btn small" id="btn-refresh-ports" title="Обновить список">⟳</button>
+    <button class="btn small primary" id="btn-connect">Подключить</button>
+    <span id="fw-label" class="muted"></span>
+  </div>
+
+  <div class="state-block">
+    <span id="state-badge" class="badge badge-off">OFF</span>
+    <span class="coords"><b>Раб</b> <span id="wpos-x">—</span>, <span id="wpos-y">—</span></span>
+    <span class="coords"><b>Маш</b> <span id="mpos-x">—</span>, <span id="mpos-y">—</span></span>
+  </div>
+
+  <div class="controls">
+    <button class="btn" id="btn-home" title="По домашним концевикам ($H)">⌂ Home</button>
+    <button class="btn" id="btn-jog" title="Ручное перемещение">✥ Джог</button>
+    <button class="btn" id="btn-origin-set" title="Текущая точка станет началом координат 0,0">◆ Ноль</button>
+    <button class="btn" id="btn-origin-goto" title="Поехать в 0,0">⬖ В ноль</button>
+    <button class="btn" id="btn-frame-main" title="Облёт габарита">◻ Рамка</button>
+    <button class="btn warn" id="btn-fire" title="Короткий тестовый импульс — двойной клик">🔦 Огонь</button>
+    <button class="btn danger" id="btn-stop-main" disabled>■ Стоп</button>
+  </div>
+
+  <div class="progress hidden" id="progress-wrap">
+    <div class="progress-label" id="progress-label">—</div>
+    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    <div class="row gap">
+      <button class="btn small" id="btn-pause">⏸ Пауза</button>
+      <button class="btn small danger" id="btn-cancel">■ Стоп</button>
+    </div>
+  </div>
+</footer>
+
+<!-- ─────────── модалка джога ─────────── -->
+<div class="modal-mask hidden" id="modal-jog">
+  <div class="modal">
+    <div class="modal-head">Ручное перемещение <button class="x" data-close>&times;</button></div>
+    <div class="jog-grid">
+      <span></span><button class="jog-btn" data-axis="Y" data-dir="1">▲</button><span></span>
+      <button class="jog-btn" data-axis="X" data-dir="-1">◀</button>
+      <button class="jog-btn jog-home" data-axis="HOME">⌂</button>
+      <button class="jog-btn" data-axis="X" data-dir="1">▶</button>
+      <span></span><button class="jog-btn" data-axis="Y" data-dir="-1">▼</button><span></span>
+    </div>
+    <div class="row gap wrap" id="jog-steps">
+      <label class="chip"><input type="radio" name="jogstep" value="0.1"> 0.1</label>
+      <label class="chip"><input type="radio" name="jogstep" value="1" checked> 1</label>
+      <label class="chip"><input type="radio" name="jogstep" value="10"> 10</label>
+      <label class="chip"><input type="radio" name="jogstep" value="50"> 50</label>
+      <span class="muted">мм</span>
+    </div>
+    <label>Скорость <input type="number" id="jog-feed" value="3000" min="100" max="30000"> мм/мин</label>
+    <div class="modal-foot">
+      <button class="btn" id="btn-jog-stop">⏹ Отменить движение</button>
+      <button class="btn" data-close>Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<!-- ─────────── модалка подтверждения реза ─────────── -->
+<div class="modal-mask hidden" id="modal-cut">
+  <div class="modal">
+    <div class="modal-head">Подтверждение реза <button class="x" data-close>&times;</button></div>
+    <div id="cut-summary" class="cut-summary"></div>
+    <label class="check"><input type="checkbox" id="cut-check"> Материал закреплён, лазер в фокусе, очки надеты</label>
+    <div class="modal-foot">
+      <button class="btn" data-close>Отмена</button>
+      <button class="btn danger" id="btn-cut-start" disabled>▶ Запустить рез</button>
+    </div>
+  </div>
+</div>
+
+<!-- ─────────── модалка настроек ─────────── -->
+<div class="modal-mask hidden" id="modal-settings">
+  <div class="modal wide">
+    <div class="modal-head">Настройки <button class="x" data-close>&times;</button></div>
+    <div id="settings-body" class="settings-body muted">Подключитесь к лазеру, чтобы прочитать $$.</div>
+    <div class="modal-foot"><button class="btn" data-close>Закрыть</button></div>
+  </div>
+</div>
+
+<script src="/static/editor.js"></script>
+</body>
+</html>

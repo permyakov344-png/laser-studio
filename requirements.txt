@@ -1,0 +1,4 @@
+fastapi>=0.115
+uvicorn>=0.34
+pyserial>=3.5
+ezdxf>=1.3
